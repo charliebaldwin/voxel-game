@@ -72,6 +72,8 @@ public class VoxelGenerator : MonoBehaviour
 		//Debug.Log($"seed:{newSeed}");
 		return newSeed;
 	}
+
+	// ** Generate
 	public void Generate(Vector3Int worldSize, Vector3Int worldOrigin)
 	{
 		this.worldSize = worldSize;
@@ -102,11 +104,11 @@ public class VoxelGenerator : MonoBehaviour
 		randomBuffer = new ComputeBuffer(bufferSize, sizeof(int));
 
 		ComputePass(seed, "InitialHeight");
-		//ComputePass(seed, "SetStone");
-		// ComputePass(seed, "ErodeSurface");
+		ComputePass(seed, "SetStone");
+		ComputePass(seed, "ErodeSurface");
 		// ComputePass(seed, "AddSoilLayer");
 		// ComputePass(seed, "AddWater");
-		// ComputePass(seed, "RandomInt");
+		ComputePass(seed, "RandomInt");
 		//GenerateNoiseGPU(0.2f * Vector3.one, seed, Octaves, "AddTrees");
 
 		voxelBufferR.GetData(voxelArray1d);
@@ -131,7 +133,7 @@ public class VoxelGenerator : MonoBehaviour
 		// exposedToSky = new bool[this.worldSize.x, this.worldSize.y, this.worldSize.z];
 		// LoopXZ(CheckSkyExposure);
 
-		LoopXYZ(AddGrass);
+		//LoopXYZ(AddGrass);
 
 		heightBuffer.Release();
 		voxelBufferR.Release();
@@ -289,199 +291,11 @@ public class VoxelGenerator : MonoBehaviour
 	}
 
 
-	private void GenerateNoiseCPU3D(out float[,,] noiseArray, Vector3 scale, int seed, int octaves)
-	{
-		float[,,] result = new float[worldSize.x, worldSize.y, worldSize.z];
-		Vector3Int Size3D = new Vector3Int(worldSize.x, worldSize.y, worldSize.z);
-
-		UnityEngine.Random.InitState(seed);
-		Vector3 offset = UnityEngine.Random.insideUnitSphere * UnityEngine.Random.Range(-100000f, 100000f);
-
-		for (int x = 0; x < Size3D.x; x++)
-		{
-			for (int z = 0; z < Size3D.z; z++)
-			{
-				for (int y = 0; y < Size3D.y; y++)
-				{
-					result[x, y, z] = Perlin.Fbm(x * scale.x + offset.x, y * scale.y + offset.y, z * scale.z + offset.z, octaves);
-				}
-			}
-		}
-		noiseArray = result;
-	}
-	private void GenerateNoiseCPU2D(out float[,,] noiseArray, Vector3 scale, int seed, int octaves)
-	{
-		float[,,] result = new float[worldSize.x, worldSize.y, worldSize.z];
-
-		UnityEngine.Random.InitState(seed);
-		Vector3 offset = UnityEngine.Random.insideUnitSphere * UnityEngine.Random.Range(-100000f, 100000f);
-
-		for (int x = 0; x < worldSize.x; x++)
-		{
-			for (int z = 0; z < worldSize.z; z++)
-			{
-				float n = Perlin.Fbm(x * scale.x + offset.x, z * scale.z + offset.z, octaves);
-
-				for (int y = 0; y < worldSize.y; y++)
-				{
-					result[x, y, z] = n;
-				}
-			}
-		}
-		noiseArray = result;
-	}
 	private void BuildTerrain2(int x, int y, int z)
 	{
 		Voxel v = new Voxel(voxelArray[x, y, z]);
 		v.Random = randomInts[x, y, z];
 		SetVoxel(x, y, z, v);
-
-	}
-	private void BuildTerrain(int x, int z)
-	{
-		float noise1 = noiseArray1[x, 1, z];
-		float noise2 = noiseArray2[x, 2, z];
-		float h = noise1 * HeightRange + HeightOffset;
-		h += noise2 * HeightRange * 4;
-
-		//float h = erosionArray[x, 2, z] * HeightRange + HeightOffset;
-
-		for (int y = 0; y < worldSize.y; y++)
-		{
-			float depth = h - y;
-			if (depth < 0f)
-			{
-				SetVoxel(x, y, z, new Voxel(0));
-			}
-			else
-			{
-				SetVoxel(x, y, z, new Voxel(1));
-
-				// Stone Layers
-				// if (DoStoneLayers)
-				// {
-				// 	UnityEngine.Random.InitState(x + y + z);
-				// 	int r = Mathf.FloorToInt(UnityEngine.Random.Range(0f, 5.99f));
-				// 	OrthoNormal o1 = VoxelHelper.OrthoDirections[r];
-				// 	OrthoNormal o2 = VoxelHelper.OrthoDirections[(r + 2) % 5];
-				// 	o1 = OrthoNormal.up;
-				// 	o2 = OrthoNormal.forward;
-
-				// 	if (depth < 4f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(Registry.GetVoxelID("silt")));
-				// 	}
-				// 	else if (depth < 8f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Rocky_Dirt, o1, o2));
-				// 	}
-				// 	else if (depth < 15f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Sandstone, o1, o2));
-				// 	}
-				// 	else if (depth < 22f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Limestone, 0, 0, BlockShape.Solid));
-				// 	}
-				// 	else if (depth < 30f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Dolomite, o1, o2));
-				// 	}
-				// 	else if (depth < 40f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Shale, o1, o2));
-				// 	}
-				// 	else if (depth < 52f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Slate, 0, 0, BlockShape.Solid));
-				// 	}
-				// 	else //if (depth < 65f)
-				// 	{
-				// 		SetVoxel(x, y, z, new Voxel(BlockID.Stone_Basalt, o1, o2));
-				// 	}
-				// }
-
-				// Caves / Color Testing
-				//float color_r = Mathf.Abs(h);
-				//float color_g = Mathf.Abs(ReadNoiseTex(x, 20, z, ref noiseArray));
-				//float color_b = Mathf.Abs(ReadNoiseTex(x, 40, z, ref noiseArray));
-
-				//float c = ReadNoiseTex(x, 7, z, ref noiseArray2);
-
-				//bool cave = false;
-				////if (c > 0.05f) cave = true;
-				//if ((((float)y / worldSize.y) - color_g) * 2f < 2f * c)
-				//{
-				//    cave = true;
-				//}
-				//Color color = Color.black;
-				//if (!cave)
-				//{
-				//    SetVoxel(x, y, z, new Voxel(BlockID.Air));
-				//    color = new Color(color_r, color_g, color_b).NormalizeRGB();
-				//    //SetVoxel(x, y, z, new Voxel(color));
-				//}   //SetVoxel(x, y, z, new Voxel(Color.black));
-				//else
-				//{
-				//    SetVoxel(x, y, z, new Voxel(BlockID.Dirt));
-				//    //SetVoxel(x, y, z, new Voxel(color)
-				//}
-			}
-		}
-	}
-
-	private void CheckSkyExposure(int x, int z)
-	{
-		bool stillExposed = true;
-		for (int y = worldSize.y - 2; y > 0; y--)
-		{
-			if (stillExposed)
-			{
-				exposedToSky[x, y, z] = true;
-				if (!GetVoxel(x, y, z).IsEmpty())
-				{
-					// SetVoxel(x, y, z, new Voxel(BlockID.Clay));
-					stillExposed = false;
-				}
-			}
-			else
-			{
-				exposedToSky[x, y, z] = false;
-			}
-		}
-	}
-
-	private void SoilNoise(int x, int y, int z)
-	{
-		if (GetVoxel(x, y, z).BlockType == 1)
-		{
-
-			float sand = noiseSand[x, y, z];
-			float silt = noiseSilt[x, y, z];
-			float clay = noiseClay[x, y, z];
-
-			Color soilMix = new Color(sand, silt, clay);
-			Color.RGBToHSV(soilMix, out float hue, out float sat, out float val);
-			if (sat < 0.02f)
-			{
-				SetVoxel(x, y, z, new Voxel("loam")); // even mixture (loam)
-			}
-			else
-			{
-				if (hue < soilNorm.x) // red (sand)
-				{
-					SetVoxel(x, y, z, new Voxel("sand"));
-				}
-				else if (hue < soilNorm.x + soilNorm.y) // green (silt)
-				{
-					SetVoxel(x, y, z, new Voxel("silt"));
-				}
-				else // blue (clay)
-				{
-					SetVoxel(x, y, z, new Voxel("clay"));
-				}
-			}
-		}
 
 	}
 	private void AddGrass(int x, int y, int z)
@@ -500,34 +314,7 @@ public class VoxelGenerator : MonoBehaviour
 		// }
 	}
 
-	private void CarveCaves(int x, int y, int z)
-	{
-		if (y < 2 || GetVoxel(x, y, z).IsEmpty()) return;
-		float noise = noiseCaves[x, y, z];
 
-		//float height = (float)y / (float)worldSize.y;
-		//height = CaveHeightCurve.Evaluate(height);
-		////height = Mathf.Lerp(CaveThreshold, 1f, height);
-		//noise *= height;
-
-		if (InvertCaves)
-		{
-			if (noise < CaveThreshold)
-			//if (height > 0.5f)
-			{
-				SetVoxel(x, y, z, new Voxel("air"));
-			}
-		}
-		else
-		{
-			if (noise > CaveThreshold)
-			//if (height > 0.5f)
-			{
-				SetVoxel(x, y, z, new Voxel("air"));
-			}
-		}
-
-	}
 
 	#endregion
 

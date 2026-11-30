@@ -119,7 +119,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		Voxels = new Voxel[Size3D.x, Size3D.y, Size3D.z];
 		int margin = 0;
 		generator.Generate(Size3D + (2 * margin * Vector3Int.one), SnapToGrid(transform.position));
-		Voxels = generator.GetGeneratedVoxels();
+		Voxels = generator.GetGeneratedVoxels(margin);
 	}
 
 	public VoxelChunk LoadChunk()
@@ -545,7 +545,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 									indices = tg.GetRandomIndices(r);
 								}
 							}
-							//BlockRegistry.LookupBlockTextures(vox.BlockID);
+							indices = type.TextureGroup.GetRandomIndices(vox.Random);
 							int[] grassIndices = new int[6] { -1, -1, -1, -1, -1, -1 };
 							// if (type.TextureFeatures.Count > 0 && vox.Grassy)
 							// {
