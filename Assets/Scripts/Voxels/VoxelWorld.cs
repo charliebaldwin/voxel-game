@@ -19,10 +19,25 @@ using static VoxelHelper;
 using Color = UnityEngine.Color;
 using Random = UnityEngine.Random;
 
+
+
+//  ▄█    █▄   ▄██████▄  ▀████    ▐████▀    ▄████████  ▄█        ▄█     █▄   ▄██████▄     ▄████████  ▄█       ████████▄  
+// ███    ███ ███    ███   ███▌   ████▀    ███    ███ ███       ███     ███ ███    ███   ███    ███ ███       ███   ▀███ 
+// ███    ███ ███    ███    ███  ▐███      ███    █▀  ███       ███     ███ ███    ███   ███    ███ ███       ███    ███ 
+// ███    ███ ███    ███    ▀███▄███▀     ▄███▄▄▄     ███       ███     ███ ███    ███  ▄███▄▄▄▄██▀ ███       ███    ███ 
+// ███    ███ ███    ███    ████▀██▄     ▀▀███▀▀▀     ███       ███     ███ ███    ███ ▀▀███▀▀▀▀▀   ███       ███    ███ 
+// ███    ███ ███    ███   ▐███  ▀███      ███    █▄  ███       ███     ███ ███    ███ ▀███████████ ███       ███    ███ 
+// ███    ███ ███    ███  ▄███     ███▄    ███    ███ ███▌    ▄ ███ ▄█▄ ███ ███    ███   ███    ███ ███▌    ▄ ███   ▄███ 
+//  ▀██████▀   ▀██████▀  ████       ███▄   ██████████ █████▄▄██  ▀███▀███▀   ▀██████▀    ███    ███ █████▄▄██ ████████▀  
+//                                                    ▀                                  ███    ███ ▀                    
+
+
+
 public partial class VoxelWorld : MonoBehaviour
 {
 	public static VoxelWorld Instance { get; private set; }
 
+	#region PARAMETERS
 	[Foldout("World Settings")]
 	public Vector3Int ChunkSize = new Vector3Int(8, 8, 8);
 	[SerializeField] private Vector3Int WorldSize = new Vector3Int(32, 1, 32);
@@ -65,8 +80,9 @@ public partial class VoxelWorld : MonoBehaviour
 	static readonly ProfilerMarker marker = new ProfilerMarker("Voxel Generation");
 
 	public ComputeShader NoiseCS;
+	#endregion
 
-
+	// ** Start
 	void Start()
 	{
 		//if (!Initialized)
@@ -77,7 +93,7 @@ public partial class VoxelWorld : MonoBehaviour
 	}
 
 
-
+	// ** Initialize
 	[Sirenix.OdinInspector.Button]
 	public void Initialize()
 	{
@@ -93,8 +109,7 @@ public partial class VoxelWorld : MonoBehaviour
 				GameObject.DestroyImmediate(transform.GetChild(i).gameObject);
 		}
 
-		Vector3Int worldVoxelSize = new Vector3Int(ChunkSize.x * WorldSize.x, ChunkSize.y * WorldSize.y, ChunkSize.z * WorldSize.z);
-		//GenerateVoxelsCPU(worldVoxelSize);
+		//Vector3Int worldVoxelSize = new Vector3Int(ChunkSize.x * WorldSize.x, ChunkSize.y * WorldSize.y, ChunkSize.z * WorldSize.z);
 		//generator = GetComponent<VoxelGenerator>();
 		//int margin = 0;
 		//generator.Generate(worldVoxelSize + 2 * margin * Vector3Int.one, Vector3Int.zero);
@@ -108,7 +123,7 @@ public partial class VoxelWorld : MonoBehaviour
 			{
 				for (int y = 0; y < WorldSize.y; y++)
 				{
-					AddChunk(new Vector3Int(x, y, z));
+					CreateChunk(new Vector3Int(x, y, z));
 				}
 			}
 		}
@@ -116,25 +131,17 @@ public partial class VoxelWorld : MonoBehaviour
 		Initialized = true;
 	}
 
-
+	// ** SetInstance
 	private void SetInstance()
 	{
 		if (Instance != null && Instance != this) Destroy(this);
 		else Instance = this;
 	}
 
-	private void FixedUpdate()
-	{
-		if (chunksToLoad.Count > 0 && chunkLoad_co == null)
-		{
-			chunkLoad_co = LoadChunkCO();
-			StartCoroutine(chunkLoad_co);
-			//LoadLastQueuedChunk();
-		}
-	}
 
-	#region CHUNK MANAGEMENT
-	public void AddChunk(Vector3Int chunkPos)
+
+	// ** CreateChunk
+	public void CreateChunk(Vector3Int chunkPos)
 	{
 		if (Chunks[chunkPos.x, chunkPos.y, chunkPos.z] == null)
 		{
@@ -187,16 +194,59 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 	}
 
+	// ** GetChunk
+	public VoxelChunk GetChunk(Vector3Int chunkCoord)
+	{
+		//if (chunkCoord.x >= 0 && chunkCoord.z >= 0 && chunkCoord.x < WorldSize.x && chunkCoord.z < WorldSize.z)
+		if (IsChunkCoordInBounds(chunkCoord))
+		{
+			if (Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z] != null)
+				return Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z];
+			else
+				return null;
+		}
+		else
+			return null;
+	}
+
+
+	private List<VoxelChunk> chunksToLoad = new List<VoxelChunk>();
+	private SortedDictionary<float, VoxelChunk> sortedChunksToLoad = new SortedDictionary<float, VoxelChunk>();
+	static readonly ProfilerMarker enqueueChunkMarker = new ProfilerMarker("Enqueue Chunk");
+	#region CHUNK LOADING
+	public void LoadChunk(Vector3Int coord)
+	{
+		if (IsChunkCoordInBounds(coord))
+		{
+			if (Chunks[coord.x, coord.y, coord.z] != null)
+			{
+				if (!Chunks[coord.x, coord.y, coord.z].Loaded)
+				{
+					loadedChunks.Add(Chunks[coord.x, coord.y, coord.z].LoadChunk());
+				}
+			}
+			else
+			{
+				Debug.Log($"Chunk {coord} is  null");
+			}
+		}
+		else
+		{
+			Debug.Log($"Chunk {coord} is out of bounds");
+		}
+	}
+
+	// ** LoadAllChunks
 	[Sirenix.OdinInspector.Button]
 	private void LoadAllChunks()
 	{
 		if (!Initialized)
 			Initialize();
-		for (int x = 0; x <= WorldSize.x; x++)
+		for (int x = 0; x < WorldSize.x; x++)
 		{
-			for (int z = 0; z <= WorldSize.z; z++)
+			for (int z = 0; z < WorldSize.z; z++)
 			{
-				for (int y = 0; y <= WorldSize.y; y++)
+				for (int y = 0; y < WorldSize.y; y++)
 				{
 					LoadChunk(new Vector3Int(x, y, z));
 				}
@@ -204,9 +254,7 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 	}
 
-	private List<VoxelChunk> chunksToLoad = new List<VoxelChunk>();
-	private SortedDictionary<float, VoxelChunk> sortedChunksToLoad = new SortedDictionary<float, VoxelChunk>();
-	static readonly ProfilerMarker enqueueChunkMarker = new ProfilerMarker("Enqueue Chunk");
+	// ** EnqueueChunk
 	public void EnqueueChunk(Vector3Int coord, float distance)
 	{
 		enqueueChunkMarker.Begin();
@@ -274,19 +322,7 @@ public partial class VoxelWorld : MonoBehaviour
 		chunkLoad_co = null;
 	}
 
-	public void LoadChunk(Vector3Int coord)
-	{
-		if (IsChunkCoordInBounds(coord))
-		{
-			if (Chunks[coord.x, coord.y, coord.z] != null)
-				if (!Chunks[coord.x, coord.y, coord.z].Loaded)
-					loadedChunks.Add(Chunks[coord.x, coord.y, coord.z].LoadChunk());
-		}
-		else
-		{
-			//Debug.Log("chunk outside bounds");
-		}
-	}
+
 
 	static readonly ProfilerMarker chunkSpreadMarker = new ProfilerMarker("Chunk Spread");
 	private List<Vector3Int> spreadChunks;
@@ -351,6 +387,7 @@ public partial class VoxelWorld : MonoBehaviour
 		StartCoroutine(chunkLoad_co);
 	}
 
+	//** UnloadChunk
 	public void UnloadChunk(Vector3Int coord)
 	{
 		if (IsChunkCoordInBounds(coord))
@@ -394,116 +431,11 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 		return null;
 	}
-	public VoxelChunk GetChunk(Vector3Int chunkCoord)
-	{
-		//if (chunkCoord.x >= 0 && chunkCoord.z >= 0 && chunkCoord.x < WorldSize.x && chunkCoord.z < WorldSize.z)
-		if (IsChunkCoordInBounds(chunkCoord))
-		{
-			if (Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z] != null)
-				return Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z];
-			else
-				return null;
-		}
-		else
-			return null;
-	}
 	#endregion
 
-	private void Loop3D(Action<int, int, int> loopFunction)
-	{
-		Vector3Int Size3D = new Vector3Int(ChunkSize.x * WorldSize.x, ChunkSize.y * WorldSize.y, ChunkSize.z * WorldSize.z);
-		for (int x = 0; x < Size3D.x; x++)
-		{
-			for (int z = 0; z < Size3D.z; z++)
-			{
-				for (int y = 0; y < Size3D.y; y++)
-				{
-					loopFunction(x, y, z);
-				}
-			}
-		}
-	}
-	private void Loop3D(Action<int, int, int> loopFunction, Vector3Int origin, Vector3Int size)
-	{
-		Vector3Int endPoint = origin + size;
-		for (int x = origin.x; x < endPoint.x; x++)
-		{
-			for (int z = origin.z; z < endPoint.z; z++)
-			{
-				for (int y = origin.y; y < endPoint.y; y++)
-				{
-					loopFunction(x, y, z);
-				}
-			}
-		}
-	}
 
-
-
-	private void LoadStructure(VoxelStructure structure)
-	{
-		Dictionary<Vector3Int, Voxel> structureVoxels = structure.GetStructureVoxels();
-		foreach (KeyValuePair<Vector3Int, Voxel> v in structureVoxels)
-		{
-			Voxels[v.Key.x, v.Key.y, v.Key.z] = v.Value;
-		}
-		Destroy(structure.gameObject);
-	}
-
-	private Vector3Int[] GetCoordinateCuboid(Vector3Int cornerPos, Vector3Int size)
-	{
-		List<Vector3Int> points = new List<Vector3Int>();
-		for (int x = 0; x < size.x; x++)
-		{
-			for (int y = 0; y < size.y; y++)
-			{
-				for (int z = 0; z < size.z; z++)
-				{
-					points.Add(cornerPos + new Vector3Int(x, y, z));
-				}
-			}
-		}
-		return points.ToArray();
-	}
-
-	private List<Vector3Int> tempSpherePoints;
-	private Vector3 tempSphereCenter;
-	private float tempSphereRadius;
-	private Vector3Int[] GetCoordinateSphere(Vector3Int center, float radius)
-	{
-		Vector3Int corner = new Vector3Int(Mathf.CeilToInt(radius), Mathf.CeilToInt(radius), Mathf.CeilToInt(radius));
-		tempSpherePoints = new List<Vector3Int>();
-		tempSphereRadius = radius;
-		tempSphereCenter = center;
-		Loop3D(CoordinateSphereAction, center - corner, corner * 2);
-
-		Vector3Int[] array = tempSpherePoints.ToArray();
-		tempSpherePoints.Clear();
-
-		return array;
-	}
-	private void CoordinateSphereAction(int x, int y, int z)
-	{
-		Vector3Int p = new Vector3Int(x, y, z);
-		float dist = Vector3.Distance(p, tempSphereCenter);
-		if (dist < tempSphereRadius)
-			tempSpherePoints.Add(p);
-	}
-
-
-	private IEnumerator BlockUpdateCO()
-	{
-		List<VoxelChunk> tempLoadedChunks = loadedChunks;
-		for (int i = 0; i < tempLoadedChunks.Count; i++)
-		{
-			tempLoadedChunks[i].BlockUpdate();
-			yield return new WaitForSeconds(BlockUpdateDelay);
-		}
-		blockUpdate_co = BlockUpdateCO();
-		StartCoroutine(blockUpdate_co);
-	}
-
-
+	#region GET/SET VOXELS
+	// ** Lookup via world
 	public Voxel LookupVoxelWorld(Vector3Int worldPos)
 	{
 		Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
@@ -517,6 +449,7 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 		return new Voxel(-1);
 	}
+	// ** Damage
 	public void DamageVoxel(Vector3 worldPos, VoxelHitInfo hitInfo, byte damage)
 	{
 		Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
@@ -546,6 +479,7 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 		SetVoxel(SnapToGrid(worldPos), voxel);
 	}
+	// ** Add
 	public void AddVoxel(Vector3 worldPos, Voxel voxel)
 	{
 		if (voxel.IsEmpty()) voxel.Shape = 0;
@@ -558,6 +492,7 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 		SetVoxel(SnapToGrid(worldPos), voxel);
 	}
+	// ** Set
 	public void SetVoxel(Vector3Int worldPos, Voxel newVoxel)
 	{
 		if (CheckWorldBounds(worldPos))
@@ -576,7 +511,7 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 	}
 
-
+	// ** VoxelTraversal
 	public VoxelHitInfo VoxelTraversal(Vector3 pos, Vector3 dir, int maxDepth)
 	{
 		// from https://web.archive.org/web/20121024081332/www.xnawiki.com/index.php?title=Voxel_traversal
@@ -712,6 +647,96 @@ public partial class VoxelWorld : MonoBehaviour
 		return new VoxelHitInfo(false);
 	}
 
+	#endregion
+
+	#region UPDATE
+	private void FixedUpdate()
+	{
+		if (chunksToLoad.Count > 0 && chunkLoad_co == null)
+		{
+			chunkLoad_co = LoadChunkCO();
+			StartCoroutine(chunkLoad_co);
+			//LoadLastQueuedChunk();
+		}
+	}
+	private IEnumerator BlockUpdateCO()
+	{
+		List<VoxelChunk> tempLoadedChunks = loadedChunks;
+		for (int i = 0; i < tempLoadedChunks.Count; i++)
+		{
+			tempLoadedChunks[i].BlockUpdate();
+			yield return new WaitForSeconds(BlockUpdateDelay);
+		}
+		blockUpdate_co = BlockUpdateCO();
+		StartCoroutine(blockUpdate_co);
+	}
+	#endregion
+
+	#region UTILITIES
+	private void Loop3D(Action<int, int, int> loopFunction, Vector3Int origin, Vector3Int size)
+	{
+		Vector3Int endPoint = origin + size;
+		for (int x = origin.x; x < endPoint.x; x++)
+		{
+			for (int z = origin.z; z < endPoint.z; z++)
+			{
+				for (int y = origin.y; y < endPoint.y; y++)
+				{
+					loopFunction(x, y, z);
+				}
+			}
+		}
+	}
+
+	private void LoadStructure(VoxelStructure structure)
+	{
+		Dictionary<Vector3Int, Voxel> structureVoxels = structure.GetStructureVoxels();
+		foreach (KeyValuePair<Vector3Int, Voxel> v in structureVoxels)
+		{
+			Voxels[v.Key.x, v.Key.y, v.Key.z] = v.Value;
+		}
+		Destroy(structure.gameObject);
+	}
+
+	private Vector3Int[] GetCoordinateCuboid(Vector3Int cornerPos, Vector3Int size)
+	{
+		List<Vector3Int> points = new List<Vector3Int>();
+		for (int x = 0; x < size.x; x++)
+		{
+			for (int y = 0; y < size.y; y++)
+			{
+				for (int z = 0; z < size.z; z++)
+				{
+					points.Add(cornerPos + new Vector3Int(x, y, z));
+				}
+			}
+		}
+		return points.ToArray();
+	}
+
+	private List<Vector3Int> tempSpherePoints;
+	private Vector3 tempSphereCenter;
+	private float tempSphereRadius;
+	private Vector3Int[] GetCoordinateSphere(Vector3Int center, float radius)
+	{
+		Vector3Int corner = new Vector3Int(Mathf.CeilToInt(radius), Mathf.CeilToInt(radius), Mathf.CeilToInt(radius));
+		tempSpherePoints = new List<Vector3Int>();
+		tempSphereRadius = radius;
+		tempSphereCenter = center;
+		Loop3D(CoordinateSphereAction, center - corner, corner * 2);
+
+		Vector3Int[] array = tempSpherePoints.ToArray();
+		tempSpherePoints.Clear();
+
+		return array;
+	}
+	private void CoordinateSphereAction(int x, int y, int z)
+	{
+		Vector3Int p = new Vector3Int(x, y, z);
+		float dist = Vector3.Distance(p, tempSphereCenter);
+		if (dist < tempSphereRadius)
+			tempSpherePoints.Add(p);
+	}
 
 	public bool CheckWorldBounds(Vector3Int p)
 	{
@@ -720,9 +745,9 @@ public partial class VoxelWorld : MonoBehaviour
 	public bool IsChunkCoordInBounds(Vector3Int coord)
 	{
 		return coord.x >= 0 && coord.y >= 0 && coord.z >= 0 &&
-				coord.x < WorldSize.x - 1 &&
-				coord.y < WorldSize.y - 1 &&
-				coord.z < WorldSize.z - 1;
+				coord.x < WorldSize.x &&
+				coord.y < WorldSize.y &&
+				coord.z < WorldSize.z;
 	}
 
 	public void Explode(Vector3Int center, float radius)
@@ -735,26 +760,8 @@ public partial class VoxelWorld : MonoBehaviour
 			SetVoxel(p, new Voxel("air"));
 		}
 	}
+	#endregion
 
-
-
-	private void OnDrawGizmos()
-	{
-		//for (int i = 0; i < DEBUGTraversalPosList.Count; i++)
-		//{
-		//    //Gizmos.color = DEBUGTraversalColorList[i];
-		//    Gizmos.color = new Color((float)i / DEBUGTraversalPosList.Count, 0f, 0f);
-		//    if (i >= DEBUGTraversalPosList.Count - 1) Gizmos.color = Color.white;
-		//    Gizmos.DrawCube(DEBUGTraversalPosList[i], Vector3.one);
-		//}
-
-		//if (DEBUGWorldHitPoint != Vector3.zero)
-		//{
-		//    Gizmos.color = Color.blue;
-		//    Gizmos.DrawSphere(DEBUGWorldHitPoint, 0.2f);
-		//}
-
-	}
 
 
 }

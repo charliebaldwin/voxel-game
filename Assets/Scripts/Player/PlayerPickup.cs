@@ -2,25 +2,25 @@ using UnityEngine;
 
 public class PlayerPickup : MonoBehaviour
 {
-    private CapsuleCollider collider;
+    private CapsuleCollider playerCollider;
     private PlayerController playerController;
     private InventoryManager inventory;
     private void Awake()
     {
-        collider = GetComponent<CapsuleCollider>();
+        playerCollider = GetComponent<CapsuleCollider>();
         playerController = GetComponent<PlayerController>();
         inventory = playerController.Inventory;
     }
 
     void Start()
     {
-        
+
     }
 
     // Update is called once per frame
     void Update()
     {
-        
+
     }
 
     private void OnTriggerEnter(Collider other)

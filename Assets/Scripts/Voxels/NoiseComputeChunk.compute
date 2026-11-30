@@ -164,8 +164,14 @@ void InitialHeight (uint3 id : SV_GroupID)
     int z = id.z;
     float3 p = float3(x,1,z);
 //getHeight(p + WorldOrigin);
-    for (int y = 0; y < 16; y++) {
+    for (int y = 0; y < WorldSize.y; y++) {
 
+        // if (y + WorldOrigin.y < 8) {                            
+        //     VoxelBufferW[flatIndex(id.x, y, id.z)] = 1;
+        // }                                              
+        // else {
+        //     VoxelBufferW[flatIndex(id.x, y, id.z)] = 0;
+        // }
         int3 worldP = int3(id.x, y, id.z) + WorldOrigin;
         float h = noise(worldP, Seed, Scale * 0.2, Octaves, OctaveStrength, OctaveScale);
         if (h < 0.5) {

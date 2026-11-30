@@ -188,9 +188,21 @@ public class Registry : SerializedScriptableObject
     }
     public static BlockType GetBlockType(Voxel vox)
     {
-        if (m_blocksByIndex.Length > vox.BlockType)
+        int i = vox.BlockType;
+        if (m_blocksByIndex.Length > i)
         {
-            return m_blocksByIndex[vox.BlockType];
+            try
+            {
+                BlockType type = m_blocksByIndex[i];
+                return type;
+            }
+            catch (IndexOutOfRangeException)
+            {
+                //Debug.Log($"BlockType of index ({i}) is out of bounds");
+                return null;
+
+            }
+
         }
         else return null;
     }

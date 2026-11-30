@@ -268,7 +268,7 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    private const bool DO_ROTATE = false;
+    private bool doRotate = false;
     private void PlaceVoxel(BlockID id)
     {
         if (lastHitInfo.didHit)
@@ -277,7 +277,7 @@ public class PlayerController : MonoBehaviour
             OrthoNormal up = OrthoNormal.up;
             OrthoNormal fwd = OrthoNormal.forward;
 
-            if (DO_ROTATE)
+            if (doRotate)
             {
 
                 if (block.CanChangeUpAxis || heldBlockShape != BlockShape.Solid)

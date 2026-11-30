@@ -163,7 +163,7 @@ public class VoxelGenerator : MonoBehaviour
 	#region GET/SET
 	private bool SetVoxel(int x, int y, int z, Voxel voxel)
 	{
-		if (x < worldSize.x - 1 && y < worldSize.y - 1 && z < worldSize.z - 1 && x > 0 && y > 0 && z > 0)
+		if (x < worldSize.x && y < worldSize.y && z < worldSize.z && x >= 0 && y >= 0 && z >= 0)
 		{
 			voxels[x, y, z] = voxel;
 			return true;
@@ -175,7 +175,7 @@ public class VoxelGenerator : MonoBehaviour
 	}
 	private Voxel GetVoxel(int x, int y, int z)
 	{
-		if (x < worldSize.x - 1 && y < worldSize.y - 1 && z < worldSize.z - 1 && x > 0 && y > 0 && z > 0)
+		if (x < worldSize.x && y < worldSize.y && z < worldSize.z && x >= 0 && y >= 0 && z >= 0)
 		{
 			return voxels[x, y, z];
 		}
