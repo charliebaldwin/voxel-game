@@ -1,6 +1,7 @@
 using Sirenix.OdinInspector;
 using Sirenix.Utilities;
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -42,7 +43,8 @@ public class VoxelGenerator : MonoBehaviour
 
 	[SerializeField]
 	private Vector3Int worldSize = new Vector3Int(512, 64, 512);
-	private Vector3Int worldOrigin;// = Vector3Int.zero;
+	private Vector3Int areaSize;
+	private Vector3Int areaOrigin;// = Vector3Int.zero;
 	private WorldGenSettings worldSettings;
 	private Voxel[,,] voxels;
 
@@ -64,21 +66,16 @@ public class VoxelGenerator : MonoBehaviour
 	public Vector3 SoilWeight = new Vector3(1f, 1f, 1f);
 	private Vector3 soilNorm;
 
+	private Dictionary<string, ComputeBuffer> buffers;
 
-	int GetNextSeed(int seed)
-	{
-		UnityEngine.Random.InitState(seed);
-		int newSeed = Mathf.FloorToInt(UnityEngine.Random.Range(0, 999999));
-		//Debug.Log($"seed:{newSeed}");
-		return newSeed;
-	}
+
 
 	// ** Generate
-	public void Generate(Vector3Int worldSize, Vector3Int worldOrigin)
+	public void Generate(Vector3Int worldSize, Vector3Int areaSize, Vector3Int areaOrigin)
 	{
 		this.worldSize = worldSize;
-		this.worldOrigin = worldOrigin;
-		//worldSettings = worldGenSettings;
+		this.areaSize = areaSize;// + 4 * Vector3Int.one; // add 2 voxel buffer on each side
+		this.areaOrigin = areaOrigin;// - 2 * Vector3Int.one; // add 2 voxel buffer on each side
 
 		soilNorm = SoilWeight.normalized;
 
@@ -88,20 +85,28 @@ public class VoxelGenerator : MonoBehaviour
 		int seed = GetNextSeed(Seed);
 
 		int bufferSize = worldSize.x * worldSize.y * worldSize.z;
-
-		float[] noiseArray1d = new float[bufferSize];
+		int sf = sizeof(float);
+		int si = sizeof(int);
 		int[] voxelArray1d = new int[bufferSize];
-		noiseArray1 = new float[this.worldSize.x, this.worldSize.y, this.worldSize.z];
 		voxelArray = new int[this.worldSize.x, this.worldSize.y, this.worldSize.z];
 		int[] randomArray1d = new int[bufferSize];
 		randomInts = new int[worldSize.x, worldSize.y, worldSize.z];
 
-		// heightBuffer = new ComputeBuffer(bufferSize / worldSize.y, sizeof(float));
-		heightBuffer = new ComputeBuffer(bufferSize, sizeof(float));
-		voxelBufferR = new ComputeBuffer(bufferSize, sizeof(int));
-		voxelBufferW = new ComputeBuffer(bufferSize, sizeof(int));
-		soilBuffer = new ComputeBuffer(bufferSize, 3 * sizeof(float));
-		randomBuffer = new ComputeBuffer(bufferSize, sizeof(int));
+		buffers = new Dictionary<string, ComputeBuffer>
+		{
+			{ "NoiseBuffer",    new ComputeBuffer(bufferSize, sf) },
+			{ "SoilBuffer",     new ComputeBuffer(bufferSize, sf*3) },
+			{ "VoxelBufferW",   new ComputeBuffer(bufferSize, si) },
+			{ "VoxelBufferR",   new ComputeBuffer(bufferSize, si) },
+			{ "RandomBuffer",   new ComputeBuffer(bufferSize, si) }
+		};
+
+
+		// heightBuffer = new ComputeBuffer(bufferSize, sizeof(float));
+		// voxelBufferR = new ComputeBuffer(bufferSize, sizeof(int));
+		// voxelBufferW = new ComputeBuffer(bufferSize, sizeof(int));
+		// soilBuffer = new ComputeBuffer(bufferSize, 3 * sizeof(float));
+		// randomBuffer = new ComputeBuffer(bufferSize, sizeof(int));
 
 		ComputePass(seed, "InitialHeight");
 		ComputePass(seed, "SetStone");
@@ -111,8 +116,11 @@ public class VoxelGenerator : MonoBehaviour
 		ComputePass(seed, "RandomInt");
 		//GenerateNoiseGPU(0.2f * Vector3.one, seed, Octaves, "AddTrees");
 
-		voxelBufferR.GetData(voxelArray1d);
-		randomBuffer.GetData(randomArray1d);
+
+		buffers["VoxelBufferR"].GetData(voxelArray1d);
+		buffers["RandomBuffer"].GetData(randomArray1d);
+		// voxelBufferR.GetData(voxelArray1d);
+		// randomBuffer.GetData(randomArray1d);
 
 		for (int x = 0; x < worldSize.x; x++)
 			for (int z = 0; z < worldSize.z; z++)
@@ -128,16 +136,19 @@ public class VoxelGenerator : MonoBehaviour
 		//ErosionGPU();
 
 		//LoopXZ(BuildTerrain);
-		LoopXYZ(BuildTerrain2);
+		LoopXYZ(BuildTerrain);
 
 		// exposedToSky = new bool[this.worldSize.x, this.worldSize.y, this.worldSize.z];
 		// LoopXZ(CheckSkyExposure);
 
 		//LoopXYZ(AddGrass);
 
-		heightBuffer.Release();
-		voxelBufferR.Release();
-
+		// heightBuffer.Release();
+		// voxelBufferR.Release();
+		foreach (KeyValuePair<string, ComputeBuffer> b in buffers)
+		{
+			b.Value.Release();
+		}
 	}
 
 
@@ -148,6 +159,7 @@ public class VoxelGenerator : MonoBehaviour
 	public Voxel[,,] GetGeneratedVoxels(int margin)
 	{
 		int3 croppedSize = new int3(worldSize.x - 2 * margin, worldSize.y - 2 * margin, worldSize.z - 2 * margin);
+		//Debug.Log($"world size: {worldSize}, croppedSize: {croppedSize}");
 		Voxel[,,] result = new Voxel[croppedSize.x, croppedSize.y, croppedSize.z];
 		for (int x = 0; x < croppedSize.x; x++)
 		{
@@ -160,6 +172,15 @@ public class VoxelGenerator : MonoBehaviour
 			}
 		}
 		return result;
+	}
+
+
+	int GetNextSeed(int seed)
+	{
+		UnityEngine.Random.InitState(seed);
+		int newSeed = Mathf.FloorToInt(UnityEngine.Random.Range(0, 999999));
+		//Debug.Log($"seed:{newSeed}");
+		return newSeed;
 	}
 
 	#region GET/SET
@@ -223,15 +244,19 @@ public class VoxelGenerator : MonoBehaviour
 		int kernelID = NoiseCS.FindKernel(kernel);
 
 		// buffers
-		NoiseCS.SetBuffer(kernelID, "NoiseBuffer", heightBuffer);
-		NoiseCS.SetBuffer(kernelID, "SoilBuffer", soilBuffer);
-		NoiseCS.SetBuffer(kernelID, "VoxelBufferW", voxelBufferW);
-		NoiseCS.SetBuffer(kernelID, "VoxelBufferR", voxelBufferR);
-		NoiseCS.SetBuffer(kernelID, "RandomBuffer", randomBuffer);
+		foreach (KeyValuePair<string, ComputeBuffer> b in buffers)
+		{
+			NoiseCS.SetBuffer(kernelID, b.Key, b.Value);
+		}
+		// NoiseCS.SetBuffer(kernelID, "NoiseBuffer", heightBuffer);
+		// NoiseCS.SetBuffer(kernelID, "SoilBuffer", soilBuffer);
+		// NoiseCS.SetBuffer(kernelID, "VoxelBufferW", voxelBufferW);
+		// NoiseCS.SetBuffer(kernelID, "VoxelBufferR", voxelBufferR);
+		// NoiseCS.SetBuffer(kernelID, "RandomBuffer", randomBuffer);
 
 		// settings
 		int[] size = new int[3] { worldSize.x, worldSize.y, worldSize.z };
-		int[] origin = new int[3] { worldOrigin.x, worldOrigin.y, worldOrigin.z };
+		int[] origin = new int[3] { areaOrigin.x, areaOrigin.y, areaOrigin.z };
 		int[] threads = new int[3] { Threads.x, Threads.y, Threads.z };
 		int[] threadSize = new int[3] { size[0] / threads[0], size[1] / threads[1], size[2] / threads[2] };
 		int[] threadGroups = new int[3] { ThreadGroups.x, ThreadGroups.y, ThreadGroups.z };
@@ -252,46 +277,15 @@ public class VoxelGenerator : MonoBehaviour
 		// DISPATCH
 		NoiseCS.Dispatch(kernelID, ThreadGroups.x, ThreadGroups.y, ThreadGroups.z);// threads[0], threads[1], threads[2]);
 
-
-		voxelBufferR = voxelBufferW;
+		buffers["VoxelBufferR"] = buffers["VoxelBufferW"];
+		//voxelBufferR = voxelBufferW;
 
 
 	}
 
-	private void ErosionGPU()
-	{
-		float[,,] result = new float[worldSize.x, worldSize.y, worldSize.z];
-		float[] erosionArray1d = new float[worldSize.x * worldSize.y * worldSize.z];
-		ComputeBuffer erosionBuffer = new ComputeBuffer(worldSize.x * worldSize.y * worldSize.z, sizeof(float));
-		ComputeBuffer noiseBuffer1 = new ComputeBuffer(worldSize.x * worldSize.y * worldSize.z, sizeof(float));
-
-		int[] size = new int[3] { worldSize.x, worldSize.y, worldSize.z };
-		int[] threads = new int[3] { 8, 8, 8 };
-		int[] threadSize = new int[3] { size[0] / threads[0], size[1] / threads[1], size[2] / threads[2] };
-		int kernelID = NoiseCS.FindKernel("GenerateErosion");
-		NoiseCS.SetBuffer(kernelID, "NoiseBuffer", noiseBuffer1);
-		NoiseCS.SetBuffer(kernelID, "ErosionBuffer", erosionBuffer);
-		NoiseCS.SetInts("WorldSize", size);
-		NoiseCS.SetInts("ThreadCount", threads);
-		NoiseCS.SetInts("ThreadSize", threadSize);
-
-		// dispatch & read back compute shader outputs
-		NoiseCS.Dispatch(kernelID, 1, 1, 1);// threads[0], threads[1], threads[2]);
-		erosionBuffer.GetData(erosionArray1d);
-
-		// convert data to 3D array
-		for (int x = 0; x < worldSize.x; x++)
-			for (int z = 0; z < worldSize.z; z++)
-				for (int y = 0; y < worldSize.y; y++)
-				{
-					result[x, y, z] = erosionArray1d[x + worldSize.x * y + worldSize.x * worldSize.y * z];
-				}
-
-		erosionArray = result;
-	}
 
 
-	private void BuildTerrain2(int x, int y, int z)
+	private void BuildTerrain(int x, int y, int z)
 	{
 		Voxel v = new Voxel(voxelArray[x, y, z]);
 		v.Random = randomInts[x, y, z];

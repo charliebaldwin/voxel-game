@@ -91,7 +91,7 @@ float getHeight(float3 p) {
     small *= mask_small;
 
 
-    return 35 + 0.8 * (big + med + small);
+    return 55 + 0.8 * (big + med + small);
 }
 
 uint3 GetStartP(uint3 id, uint3 threadSize) {
@@ -179,6 +179,10 @@ void InitialHeight (uint3 id : SV_GroupID)
             VoxelBufferW[flatIndex(id.x, y, id.z)] = 0;
         }
 
+        if (worldP.x==0 || worldP.z==0){
+            h = 0;
+        }
+
     }
       
     //Result[id.xy] = float4(id.x & id.y, (id.x & 15)/15.0, (id.y & 15)/15.0, 0.0);
@@ -207,13 +211,14 @@ void SetStone(uint3 id : SV_GroupID)
     float3 p2D = float3(x + WorldOrigin.x, 1, z + WorldOrigin.z);
 
     float layerNoise = 2 * noise(p2D, Seed + 35, Scale * .1 * float3(1,.6,1), 5, 0.7 * OctaveStrength, 1.2 * OctaveScale);
-    float h = NoiseBuffer[flatIndex(x,1, z)];
+
             
     for (int y = 0; y < WorldSize.y; y++) {
 
         float3 p3D = p2D + float3(0, y+WorldOrigin.y, 0);         
         int index = flatIndex(x,y,z);
 
+        float h = NoiseBuffer[flatIndex(x,y,z)];
         float depth = h - p3D.y;
 
         float surface = p3D.y/h;
@@ -229,7 +234,7 @@ void SetStone(uint3 id : SV_GroupID)
             SoilBuffer[index] = float3(sand, silt, clay);
             
             
-            if (y > 10 * layerNoise  + 0.5* h - 20) {
+            if (p3D.y > 10 * layerNoise  + 0.5* h - 20) {
                 if (silt > sand && silt > clay) {
                     VoxelBufferW[index] = 6;      
                 }
@@ -270,35 +275,49 @@ void ErodeSurface(uint3 id : SV_GroupID)
     float erodeH = noise(p2D, Seed + 6393, Scale * .2 * float3(1,.7,1), 5, 0.5 * OctaveStrength, 1.2 * OctaveScale);     
     erodeH = clamp(erodeH, 0, 1);
     erodeH = smoothstep(smoothstep(erodeH));
-    erodeH *= 1; //0.8;
-    erodeH -= 1.15;
+    erodeH *= 0.5;
+    //erodeH -= 2.15;
     
-    float h = NoiseBuffer[flatIndex(x,1,z)];
-    float newH = clamp(h  - erodeH, 0, h);
 
    for (int y = 0; y < WorldSize.y; y++) {
         float3 p3D = p2D + float3(0, y+WorldOrigin.y, 0);         
-
         int index = flatIndex(x,y,z);
         
+        float h = NoiseBuffer[flatIndex(x,1,z)];
+        float newH = clamp(h  - erodeH, 0, h);
+
         if (VoxelBufferR[index] > 0) {
             
 
             float surface = p3D.y/h;
 
-            if (surface >= h/WorldSize.y -  erodeH) {
-                NoiseBuffer[flatIndex2D(x,z)] = y-1;
+            if(surface > 1-erodeH){
+            //if (surface >= h/(8*16) -  erodeH) {
+                NoiseBuffer[flatIndex(x,y,z)] = p3D.y-1;
                 VoxelBufferW[index] = 0;
-                //VoxelBufferW[flatIndex(x,y-1,z)] = 1;
             }
-            //else if (abs(y - (WorldSize.y - erodeH)) < 1) {
-            else if (abs(surface - (h/WorldSize.y -  erodeH)) > .02 && VoxelBufferR[flatIndex(x, y+1, z)] == 0) {
+            //else if (abs(surface - (h/WorldSize.y -  erodeH)) > .02 && VoxelBufferR[flatIndex(x, y+1, z)] == 0) {
                 //VoxelBufferW[index] = 1;
-            }
+            //}
         }
     }
 }
 
+[numthreads(1,16,1)]
+void Template(uint3 id : SV_GroupID)
+{ 
+    int x = id.x;
+    int z = id.z;
+
+    float3 p2D = float3(x + WorldOrigin.x, 1, z + WorldOrigin.z);
+
+    for (int y = 0; y < WorldSize.y; y++) {
+        int index = flatIndex(x,y,z);
+
+        float3 p3D = p2D + float3(0, y+WorldOrigin.y, 0);         
+        
+    }
+}
 
 
 

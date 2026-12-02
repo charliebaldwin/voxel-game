@@ -113,12 +113,14 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		initialized = true;
 
 	}
+
+	// ** GenerateVoxels 
 	public void GenerateVoxels()
 	{
 		generator = GetComponent<VoxelGenerator>();
 		Voxels = new Voxel[Size3D.x, Size3D.y, Size3D.z];
 		int margin = 0;
-		generator.Generate(Size3D + (2 * margin * Vector3Int.one), SnapToGrid(transform.position));
+		generator.Generate(world.ChunkSize * world.WorldSize, Size3D + (2 * margin * Vector3Int.one), SnapToGrid(transform.position));
 		Voxels = generator.GetGeneratedVoxels(margin);
 	}
 
@@ -536,16 +538,23 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 							positions.Add(new Vector3(x, y, z));
 							int[] indices = new int[6] { 1, 1, 1, 1, 1, 1 };
 							BlockType type = Registry.GetBlockType(vox);
-							if (type != null)
+							// if (type != null)
+							// {
+							// 	BlockTextureGroup tg = type.TextureGroup;
+							// 	if (tg != null)
+							// 	{
+							// 		int r = vox.Random;
+							// 		indices = tg.GetRandomIndices(r);
+							// 	}
+							// }
+							try
 							{
-								BlockTextureGroup tg = type.TextureGroup;
-								if (tg != null)
-								{
-									int r = vox.Random;
-									indices = tg.GetRandomIndices(r);
-								}
+								indices = type.TextureGroup.GetRandomIndices(vox.Random);
 							}
-							indices = type.TextureGroup.GetRandomIndices(vox.Random);
+							catch (NullReferenceException)
+							{
+								Debug.Log($"error, vox id = {vox.BlockType}");
+							}
 							int[] grassIndices = new int[6] { -1, -1, -1, -1, -1, -1 };
 							// if (type.TextureFeatures.Count > 0 && vox.Grassy)
 							// {

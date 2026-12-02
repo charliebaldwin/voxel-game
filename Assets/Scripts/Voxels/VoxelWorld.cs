@@ -1,3 +1,4 @@
+#region includes
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -18,6 +19,17 @@ using static UnityEngine.Analytics.IAnalytic;
 using static VoxelHelper;
 using Color = UnityEngine.Color;
 using Random = UnityEngine.Random;
+#endregion
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -40,7 +52,7 @@ public partial class VoxelWorld : MonoBehaviour
 	#region PARAMETERS
 	[Foldout("World Settings")]
 	public Vector3Int ChunkSize = new Vector3Int(8, 8, 8);
-	[SerializeField] private Vector3Int WorldSize = new Vector3Int(32, 1, 32);
+	public Vector3Int WorldSize = new Vector3Int(32, 1, 32);
 	//[SerializeField] private int2 InitialLoadedChunks = new int2(2, 2);
 	[SerializeField] private WorldGenSettings GenerationSettings;
 	[SerializeField] VoxelGenerator generator;
