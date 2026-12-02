@@ -119,9 +119,8 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 	{
 		generator = GetComponent<VoxelGenerator>();
 		Voxels = new Voxel[Size3D.x, Size3D.y, Size3D.z];
-		int margin = 0;
-		generator.Generate(world.ChunkSize * world.WorldSize, Size3D + (2 * margin * Vector3Int.one), SnapToGrid(transform.position));
-		Voxels = generator.GetGeneratedVoxels(margin);
+		generator.Generate(world.ChunkSize * world.WorldSize, Size3D, SnapToGrid(transform.position));
+		Voxels = generator.GetGeneratedVoxels();
 	}
 
 	public VoxelChunk LoadChunk()

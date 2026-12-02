@@ -54,13 +54,11 @@ public partial class VoxelWorld : MonoBehaviour
 	public Vector3Int ChunkSize = new Vector3Int(8, 8, 8);
 	public Vector3Int WorldSize = new Vector3Int(32, 1, 32);
 	//[SerializeField] private int2 InitialLoadedChunks = new int2(2, 2);
-	[SerializeField] private WorldGenSettings GenerationSettings;
-	[SerializeField] VoxelGenerator generator;
 	[SerializeField] Registry registry;
 	[SerializeField] private GameObject ChunkPrefab;
-	[SerializeField] private GameObject BlockEntityPrefab;
 	public MeshingMethod MeshingMethod = MeshingMethod.CPUPlusGeoShader;
 	public List<Material> ChunkMaterials = new List<Material>();
+	public int WorldSeed = 1;
 	[EndFoldout]
 
 	[SerializeField] private ItemPickupManager PickupManager;
