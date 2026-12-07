@@ -184,24 +184,11 @@ public partial class VoxelWorld : MonoBehaviour
 			// }
 			newChunk.ChunkPos = chunkPos;
 			newChunk.Initialize();
-			newChunk.GenerateVoxels();
-			newChunk.UnloadChunk();
-			//newChunk.FillVoxelData(chunkData);
+			//newChunk.GenerateVoxels();
 
-			//Chunks[chunkPos.x, chunkPos.y, chunkPos.z] = newChunk;
 		}
 
-		for (int x = 0; x < WorldSize.x; x++)
-		{
-			for (int z = 0; z < WorldSize.z; z++)
-			{
-				for (int y = 0; y < WorldSize.y; y++)
-				{
-					if (Chunks[x, y, z] != null)
-						Chunks[x, y, z].FindNeighbors();
-				}
-			}
-		}
+
 	}
 
 	// ** GetChunk
@@ -230,7 +217,7 @@ public partial class VoxelWorld : MonoBehaviour
 		{
 			if (Chunks[coord.x, coord.y, coord.z] != null)
 			{
-				if (!Chunks[coord.x, coord.y, coord.z].Loaded)
+				if (true || !Chunks[coord.x, coord.y, coord.z].Loaded)
 				{
 					loadedChunks.Add(Chunks[coord.x, coord.y, coord.z].LoadChunk());
 				}

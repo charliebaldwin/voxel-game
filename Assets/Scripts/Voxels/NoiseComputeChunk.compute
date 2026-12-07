@@ -12,6 +12,7 @@
 #pragma kernel SetStone
 #pragma kernel ErodeSurface
 #pragma kernel AddSoilLayer
+#pragma kernel TrimEdges
 
 
 //** BUFFERS
@@ -346,6 +347,26 @@ void AddSoilLayer(uint3 id : SV_DispatchThreadID)
     }
 }
 
+[numthreads(1,16,1)]
+void TrimEdges(uint3 id : SV_DispatchThreadID)
+{ 
+    int x = id.x;
+    int z = id.z;
+
+    float3 p2D = float3(x + AreaOrigin.x, 1, z + AreaOrigin.z);
+
+    if (p2D.x <= 0 || p2D.x >= WorldSize.x-1 || p2D.z <= 0 || p2D.z >= WorldSize.z-1) {
+        for (int y = 0; y < AreaSize.y; y++) {
+            int index = flatIndex(x,y,z);
+            VoxelBufferW[index] = 0;
+        }
+    } 
+    // // for (int y = 0; y < AreaSize.y; y++) {
+    // //     int index = flatIndex(x,y,z);
+    // //     VoxelBufferW[index] = 1;
+    // // }
+
+}
 
 [numthreads(1,16,1)]
 void Template(uint3 id : SV_DispatchThreadID)
