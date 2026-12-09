@@ -15,6 +15,7 @@ using Unity.Profiling;
 using Unity.VisualScripting;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.Rendering;
 using UnityEngine.VFX;
 using VInspector;
@@ -148,6 +149,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		});
 	}
 
+	public UnityEvent ChunkLoadingComplete;
 
 	public VoxelChunk LoadChunk()
 	{
@@ -174,7 +176,8 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 			foliage.Load();
 			Loaded = true;
 			Status = ChunkStatus.Loaded;
-			SetNeighborsDirty();
+			ChunkLoadingComplete?.Invoke();
+			//SetNeighborsDirty();
 		}
 		else if (Status == ChunkStatus.Loaded)
 		{
@@ -198,6 +201,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		gameObject.SetActive(false);
 		foliage.Unload();
 		Status = ChunkStatus.Unloaded;
+		sourceVoxelBuffer?.Release();
 		return this;
 	}
 	public void FillVoxelData(Voxel[,,] newVoxels)
@@ -513,8 +517,8 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		List<Vector4> uvs2 = new List<Vector4>(); // r=solid faces, g=damage, ba=solid neighbors
 
 		List<SourceVoxel> sourceVoxels = new List<SourceVoxel>();
-		SourceVoxel[] sourceVoxelArray = new SourceVoxel[Size3D.x * Size3D.y * Size3D.z];
-		foliageGrassCoords = new List<Vector3>();
+		//SourceVoxel[] sourceVoxelArray = new SourceVoxel[Size3D.x * Size3D.y * Size3D.z];
+		//foliageGrassCoords = new List<Vector3>();
 		neighborCache = new Dictionary<Vector3Int, Voxel>();
 
 		int i = 0;
@@ -525,8 +529,10 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 			{
 				for (int z = 0; z < Size3D.z; z++)
 				{
+					Vector3Int localPos = new Vector3Int(x, y, z);
+					Vector3Int worldPos = LocalToWorld(localPos, ChunkPos, Size3D);
 
-					Voxel vox = Voxels[x, y, z];
+					Voxel vox = GetVoxel(worldPos);//Voxels[x, y, z];
 					if (vox == null) continue;
 					// if (vox.BlockID == BlockID.Foliage_Grass || vox.Shape == BlockShape.Foliage)
 					// {
@@ -534,8 +540,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 					// }
 					if (!vox.IsEmpty())// && vox.BlockID != BlockID.Foliage_Grass && vox.Shape != BlockShape.Empty && vox.Shape != BlockShape.Foliage)
 					{
-						Vector3Int localPos = new Vector3Int(x, y, z);
-						Vector3Int worldPos = LocalToWorld(localPos, ChunkPos, Size3D);
+
 						bool shouldDraw = false;
 						uint solidFaces = 0;
 						for (int n = 0; n < 6; n++)
@@ -606,7 +611,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 							};
 
 							sourceVoxels.Add(sourceVoxel);
-							sourceVoxelArray[i] = sourceVoxel;
+							//sourceVoxelArray[i] = sourceVoxel;
 
 							i++;
 						}
@@ -620,13 +625,13 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 			mesh.Clear();
 			meshFilter.mesh = mesh;
 			meshCollider.sharedMesh = mesh;
-			foliage.SetFoliage(foliageGrassCoords);
+			//foliage.SetFoliage(foliageGrassCoords);
 			foliageGrassCoords.Clear();
 			neighborCache.Clear();
 			meshMarker.End();
 			return;
 		}
-		sourceVoxelBuffer?.Release();
+		//sourceVoxelBuffer();
 		sourceVoxelBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, sourceVoxels.Count, sizeof(float) * 4 + sizeof(uint) * 15);
 		sourceVoxelBuffer.SetData(sourceVoxels);
 
