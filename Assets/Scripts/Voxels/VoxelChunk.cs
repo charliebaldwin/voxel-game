@@ -120,7 +120,8 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 	// ** GenerateVoxels 
 	public void GenerateVoxels()
 	{
-		Debug.Log($"generating {ChunkPos}...");
+		float t0 = Time.realtimeSinceStartup;
+		//Debug.Log($"generating {ChunkPos}...");
 		generator = GetComponent<VoxelGenerator>();
 		Voxels = new Voxel[Size3D.x, Size3D.y, Size3D.z];
 		generator.Generate(world.ChunkSize * world.WorldSize, Size3D, SnapToGrid(transform.position));
@@ -128,12 +129,17 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 
 		generator.OnGenerationComplete.AddListener(() =>
 		{
+			float t1 = Time.realtimeSinceStartup;
+			Debug.Log($"Chunk {ChunkPos} : {t1 - t0} seconds to run generation ");
+
 			Voxels = generator.GetGeneratedVoxels();
 			Status = ChunkStatus.Unloaded;
 			SetDirty();
-			Debug.Log($"finished generating {ChunkPos}");
+			//Debug.Log($"finished generating {ChunkPos}");
 			LoadChunk();
 
+			float t2 = Time.realtimeSinceStartup;
+			Debug.Log($"Chunk {ChunkPos} : {t2 - t1} more seconds to finish loading ");
 			// neighbours that meshed before this chunk had data need to redo their shared faces
 			foreach (VoxelChunk n in new[] { neighborNX, neighborPX, neighborNY, neighborPY, neighborNZ, neighborPZ })
 			{
@@ -191,6 +197,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		}
 		gameObject.SetActive(false);
 		foliage.Unload();
+		Status = ChunkStatus.Unloaded;
 		return this;
 	}
 	public void FillVoxelData(Voxel[,,] newVoxels)
@@ -216,7 +223,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		if (neighborPZ == null)
 			neighborPZ = world.GetChunk(ChunkPos + Vector3Int.forward);
 
-		Debug.Log($"chunk {ChunkPos} neighbors: NX={neighborNX?.ChunkPos}, PX={neighborPX?.ChunkPos}, NY={neighborNY?.ChunkPos}, PY={neighborPY?.ChunkPos}, NZ={neighborNZ?.ChunkPos}, PZ={neighborPZ?.ChunkPos}");
+		//Debug.Log($"chunk {ChunkPos} neighbors: NX={neighborNX?.ChunkPos}, PX={neighborPX?.ChunkPos}, NY={neighborNY?.ChunkPos}, PY={neighborPY?.ChunkPos}, NZ={neighborNZ?.ChunkPos}, PZ={neighborPZ?.ChunkPos}");
 	}
 
 
@@ -443,8 +450,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 
 	private void ComputeMeshLoop(int x, int y, int z)
 	{
-		Voxel vox = Voxels[x, y, z];
-		if (vox.IsEmpty()) return;
+		//if (Voxels[x, y, z].IsEmpty()) return;
 
 		// if (vox.BlockID == BlockID.Foliage_Grass)
 		// {
@@ -460,12 +466,12 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 		for (int n = 0; n < 6; n++)
 		{
 			//Vector3Int dir = OrthoDirections[n].AlignYZ(vox.UpAxis, vox.ForwardAxis).ToVector();
-			Vector3Int dir = OrthoNormal.AlignYZ(OrthoDirections[n], vox.UpAxis, vox.ForwardAxis).ToVector();
+			Vector3Int dir = OrthoNormal.AlignYZ(OrthoDirections[n], Voxels[x, y, z].UpAxis, Voxels[x, y, z].ForwardAxis).ToVector();
 			//Voxel neighbor = world.LookupVoxelWorld(LocalToWorld(new Vector3Int(x, y, z) + dir, ChunkCoord, Size3D));
 			Voxel neighbor = GetCachedVoxel(worldPos + dir);
 			neighborVoxels[n] = neighbor;
 		}
-		BlockModel model = new BlockModel(localPos, t, vox, neighborVoxels, ref tempVertices, ref tempNormals, ref tempUvs, ref tempColors, ref tempTriangles);
+		BlockModel model = new BlockModel(localPos, t, Voxels[x, y, z], neighborVoxels, ref tempVertices, ref tempNormals, ref tempUvs, ref tempColors, ref tempTriangles);
 		foreach (Vector3 v in model.vertices) vertices.Add(v);
 		foreach (Vector3 n in model.normals) normals.Add(n);
 		foreach (Vector4 uv in model.uvs) uvs.Add(uv);
@@ -665,7 +671,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 			return GetVoxelInNeighbor(worldPos);
 		}
 	}
-	public Voxel GetCachedVoxel(Vector3Int worldPos)
+	private Voxel GetCachedVoxel(Vector3Int worldPos)
 	{
 		if (neighborCache.ContainsKey(worldPos)) return neighborCache[worldPos];
 		else
@@ -675,7 +681,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 			return n;
 		}
 	}
-	public Voxel GetVoxelLocal(Vector3Int localPos)
+	private Voxel GetVoxelLocal(Vector3Int localPos)
 	{
 		return Voxels[localPos.x, localPos.y, localPos.z];
 	}
@@ -692,7 +698,7 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 
 	public Voxel LookupWorldVoxel(Vector3Int localPos)
 	{
-		return world.LookupVoxelWorld(LocalToWorldPos(localPos));
+		return world.GetVoxel(LocalToWorldPos(localPos));
 	}
 
 	public Vector3Int LocalToWorldPos(Vector3Int localPos)
@@ -718,28 +724,28 @@ public class VoxelChunk : MonoBehaviour, IInitializable
 
 	public void SetVoxel(Vector3Int worldPos, Voxel voxelData)
 	{
-		Vector3Int localPos = WorldToLocal(worldPos, ChunkPos, Size3D);
-		Voxel currentVoxel = GetVoxel(localPos);
-		if (IsPosInGridBounds(localPos, Size3D))
+		if (IsPosWithinChunk(worldPos))
 		{
+			Voxel currentVoxel = GetVoxel(worldPos);
+
 			if (currentVoxel.IsEmpty() || true)
 			{
+				Vector3Int localPos = WorldToLocal(worldPos, ChunkPos, Size3D);
 				Voxels[localPos.x, localPos.y, localPos.z] = voxelData;
 
 				meshDirty = true;
-
 				SetNeighborsDirty(localPos);
-
+				activeVoxels.Add(localPos);
+				activeVoxels.Add(localPos + Vector3Int.left);
+				activeVoxels.Add(localPos + Vector3Int.right);
+				activeVoxels.Add(localPos + Vector3Int.down);
+				activeVoxels.Add(localPos + Vector3Int.up);
+				activeVoxels.Add(localPos + Vector3Int.back);
+				activeVoxels.Add(localPos + Vector3Int.forward);
 			}
 		}
-		activeVoxels.Add(localPos);
-		activeVoxels.Add(localPos + Vector3Int.left);
-		activeVoxels.Add(localPos + Vector3Int.right);
-		activeVoxels.Add(localPos + Vector3Int.down);
-		activeVoxels.Add(localPos + Vector3Int.up);
-		activeVoxels.Add(localPos + Vector3Int.back);
-		activeVoxels.Add(localPos + Vector3Int.forward);
 	}
+
 	public void AddBlockEntity(BlockEntityActor entity, Vector3Int worldPos, Voxel voxel)
 	{
 		if (!BlockEntities.ContainsKey(worldPos))

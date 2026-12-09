@@ -6,8 +6,11 @@ using VInspector;
 using static VoxelHelper;
 //using VInspector.Libs;
 
-public class PlayerController : MonoBehaviour
+public class PlayerController : MonoBehaviour, IInitializable
 {
+
+    bool IInitializable.Initialized { get { return initialized; } }
+    public bool initialized = false;
 
     [Foldout("References")]
     public CharacterController CharController;
@@ -67,22 +70,24 @@ public class PlayerController : MonoBehaviour
 
 
 
-    private void Awake()
+    public void Initialize()
     {
         world = VoxelWorld.Instance;
         CharController = GetComponent<CharacterController>();
         Camera = GetComponentInChildren<Camera>();
         cameraEuler = CameraPivot.localEulerAngles;
         currentMoveSpeed = walkSpeed;
-    }
-    void Start()
-    {
-        world = VoxelWorld.Instance;
         equippedItem = ItemRegistry.LookupItem(ItemID.NullItem);
+
+        initialized = true;
     }
 
     void Update()
     {
+        if (!initialized)
+        {
+            return;
+        }
         grounded = CharController.isGrounded;
         if (!CharController.isGrounded)
         {
@@ -131,6 +136,8 @@ public class PlayerController : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (!initialized) return;
+
         RaycastWorld();
         RaycastEntities();
         SetHitDebugInfo();

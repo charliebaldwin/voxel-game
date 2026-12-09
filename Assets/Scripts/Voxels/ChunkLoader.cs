@@ -20,7 +20,7 @@ public class ChunkLoader : MonoBehaviour
     void Update()
     {
         if (world == null) world = VoxelWorld.Instance;
-        else if (world.Initialized)
+        else if (world.initialized)
         {
             Vector3Int chunkPos = FindContainingChunk(SnapToGrid(transform.position), world.ChunkSize);
 

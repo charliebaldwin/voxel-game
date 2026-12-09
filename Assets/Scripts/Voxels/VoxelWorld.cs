@@ -45,7 +45,7 @@ using Random = UnityEngine.Random;
 
 
 
-public partial class VoxelWorld : MonoBehaviour
+public partial class VoxelWorld : MonoBehaviour, IInitializable
 {
 	public static VoxelWorld Instance { get; private set; }
 
@@ -64,13 +64,13 @@ public partial class VoxelWorld : MonoBehaviour
 	[SerializeField] private ItemPickupManager PickupManager;
 
 	[Foldout("Data")]
-	[ShowInInspector] private Voxel[,,] Voxels;
-	[ShowInInspector] private VoxelChunk[,,] Chunks;
+	private Dictionary<Vector3Int, VoxelChunk> Chunks;
 	private List<VoxelChunk> loadedChunks;
 	public VoxelStructure tempStructure;
 	[EndFoldout]
 
-	public bool Initialized = false;
+	bool IInitializable.Initialized { get { return initialized; } }
+	public bool initialized = false;
 
 	public LayerMask BlockPlacementMask;
 
@@ -92,13 +92,12 @@ public partial class VoxelWorld : MonoBehaviour
 	public ComputeShader NoiseCS;
 	#endregion
 
-	// ** Start
-	void Start()
+	// ** Awake
+	void Awake()
 	{
 		//if (!Initialized)
-		Initialize();
+		//Initialize();
 
-		blockUpdate_co = BlockUpdateCO();
 		//StartCoroutine(blockUpdate_co);
 	}
 
@@ -126,7 +125,8 @@ public partial class VoxelWorld : MonoBehaviour
 		//Voxels = generator.GetGeneratedVoxels(margin);
 
 		loadedChunks = new List<VoxelChunk>();
-		Chunks = new VoxelChunk[WorldSize.x, WorldSize.y, WorldSize.z];
+		//Chunks = new VoxelChunk[WorldSize.x, WorldSize.y, WorldSize.z];
+		Chunks = new Dictionary<Vector3Int, VoxelChunk>();
 		for (int x = 0; x < WorldSize.x; x++)
 		{
 			for (int z = 0; z < WorldSize.z; z++)
@@ -138,7 +138,9 @@ public partial class VoxelWorld : MonoBehaviour
 			}
 		}
 
-		Initialized = true;
+		blockUpdate_co = BlockUpdateCO();
+
+		initialized = true;
 	}
 
 	// ** SetInstance
@@ -153,13 +155,14 @@ public partial class VoxelWorld : MonoBehaviour
 	// ** CreateChunk
 	public void CreateChunk(Vector3Int chunkPos)
 	{
-		if (Chunks[chunkPos.x, chunkPos.y, chunkPos.z] == null)
+		if (!Chunks.ContainsKey(chunkPos))
 		{
 			// generator.Generate(ChunkSize, chunkPos * ChunkSize);
 			// Voxel[,,] chunkData = generator.GetGeneratedVoxels();
 
 			VoxelChunk newChunk = Instantiate(ChunkPrefab).GetComponent<VoxelChunk>();
-			Chunks[chunkPos.x, chunkPos.y, chunkPos.z] = newChunk;
+			//Chunks[chunkPos.x, chunkPos.y, chunkPos.z] = newChunk;
+
 			newChunk.transform.name = $"Chunk_x{chunkPos.x}_y{chunkPos.y}_z{chunkPos.z}";
 			newChunk.transform.position = new Vector3(chunkPos.x * ChunkSize.x, chunkPos.y * ChunkSize.y, chunkPos.z * ChunkSize.z);
 			newChunk.transform.parent = transform;
@@ -183,7 +186,9 @@ public partial class VoxelWorld : MonoBehaviour
 			// 	}
 			// }
 			newChunk.ChunkPos = chunkPos;
+			Chunks.Add(chunkPos, newChunk);
 			newChunk.Initialize();
+
 			//newChunk.GenerateVoxels();
 
 		}
@@ -195,12 +200,16 @@ public partial class VoxelWorld : MonoBehaviour
 	public VoxelChunk GetChunk(Vector3Int chunkCoord)
 	{
 		//if (chunkCoord.x >= 0 && chunkCoord.z >= 0 && chunkCoord.x < WorldSize.x && chunkCoord.z < WorldSize.z)
-		if (IsChunkCoordInBounds(chunkCoord))
+		// if (IsChunkCoordInBounds(chunkCoord))
+		// {
+		// 	if (Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z] != null)
+		// 		return Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z];
+		// 	else
+		// 		return null;
+		// }
+		if (Chunks.ContainsKey(chunkCoord))
 		{
-			if (Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z] != null)
-				return Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z];
-			else
-				return null;
+			return Chunks[chunkCoord];
 		}
 		else
 			return null;
@@ -215,11 +224,12 @@ public partial class VoxelWorld : MonoBehaviour
 	{
 		if (IsChunkCoordInBounds(coord))
 		{
-			if (Chunks[coord.x, coord.y, coord.z] != null)
+			if (Chunks.ContainsKey(coord))
 			{
-				if (true || !Chunks[coord.x, coord.y, coord.z].Loaded)
+				VoxelChunk chunkToLoad = Chunks[coord];
+				if (true || !chunkToLoad.Loaded)
 				{
-					loadedChunks.Add(Chunks[coord.x, coord.y, coord.z].LoadChunk());
+					loadedChunks.Add(chunkToLoad.LoadChunk());
 				}
 			}
 			else
@@ -237,7 +247,7 @@ public partial class VoxelWorld : MonoBehaviour
 	[Sirenix.OdinInspector.Button]
 	private void LoadAllChunks()
 	{
-		if (!Initialized)
+		if (!initialized)
 			Initialize();
 		for (int x = 0; x < WorldSize.x; x++)
 		{
@@ -258,7 +268,7 @@ public partial class VoxelWorld : MonoBehaviour
 		if (IsChunkCoordInBounds(coord))
 		{
 			//Debug.Log("chunk inside bounds");
-			VoxelChunk c = Chunks[coord.x, coord.y, coord.z];
+			VoxelChunk c = Chunks[coord];//[coord.x, coord.y, coord.z];
 			if (c != null && !c.Loaded)
 			{
 				if (!loadedChunks.Contains(c) && !chunksToLoad.Contains(c))
@@ -368,7 +378,7 @@ public partial class VoxelWorld : MonoBehaviour
 		chunksToLoad.Clear();
 		sortedChunksToLoad.Clear();
 
-		foreach (VoxelChunk chunk in Chunks)
+		foreach (VoxelChunk chunk in Chunks.Values)
 		{
 			if (!chunk.Loaded)
 			{
@@ -389,9 +399,9 @@ public partial class VoxelWorld : MonoBehaviour
 	{
 		if (IsChunkCoordInBounds(coord))
 		{
-			if (Chunks[coord.x, coord.y, coord.z].Loaded)
+			if (Chunks[coord].Loaded)
 			{
-				loadedChunks.Remove(Chunks[coord.x, coord.y, coord.z].UnloadChunk());
+				loadedChunks.Remove(Chunks[coord].UnloadChunk());
 				DebugOverlay.SetDebugValue("Loaded Chunks", loadedChunks.Count);
 
 			}
@@ -422,9 +432,9 @@ public partial class VoxelWorld : MonoBehaviour
 	public VoxelChunk GetContainingChunk(Vector3Int worldPos)
 	{
 		Vector3Int chunkCoord = new Vector3Int(Mathf.FloorToInt(worldPos.x / ChunkSize.x), Mathf.FloorToInt(worldPos.y / ChunkSize.y), Mathf.FloorToInt(worldPos.z / ChunkSize.z));
-		if (IsChunkCoordInBounds(chunkCoord))
+		if (Chunks.ContainsKey(chunkCoord))
 		{
-			return Chunks[chunkCoord.x, chunkCoord.y, chunkCoord.z];
+			return Chunks[chunkCoord];
 		}
 		return null;
 	}
@@ -432,33 +442,33 @@ public partial class VoxelWorld : MonoBehaviour
 
 
 	#region GET/SET VOXELS
-	// ** Lookup via world
-	public Voxel LookupVoxelWorld(Vector3Int worldPos)
+	// ** GetVoxel
+	public Voxel GetVoxel(Vector3Int worldPos)
 	{
-		Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
 		if (CheckWorldBounds(worldPos))
 		{
 			VoxelChunk chunk = GetContainingChunk(worldPos);
 			if (chunk != null)
 			{
-				return chunk.GetVoxel(worldPos);
+				if (chunk.Status == ChunkStatus.Loaded)
+				{
+					return chunk.GetVoxel(worldPos);
+				}
 			}
 		}
 		return new Voxel(-1);
 	}
+
 	// ** Damage
 	public void DamageVoxel(Vector3 worldPos, VoxelHitInfo hitInfo, byte damage)
 	{
-		Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
-		VoxelChunk chunk = Chunks[chunkPos.x, chunkPos.y, chunkPos.z];
-
-		Voxel voxel = chunk.GetVoxel(SnapToGrid(worldPos));
+		Voxel voxel = GetVoxel(SnapToGrid(worldPos));
 		BlockType blockType = Registry.GetBlockType(voxel);
 
 		VFX().SpawnVFX(VFXType.BLOCK_DMG, hitInfo.hitPos, hitInfo.hitNormal, voxel.BlockType);
 
 		voxel.Damage += damage;
-		int toughness = blockType.Toughness;
+		int toughness = 10;//blockType.Toughness;
 
 		// Break voxel
 		if (voxel.Damage >= toughness)
@@ -476,35 +486,31 @@ public partial class VoxelWorld : MonoBehaviour
 		}
 		SetVoxel(SnapToGrid(worldPos), voxel);
 	}
+
 	// ** Add
 	public void AddVoxel(Vector3 worldPos, Voxel voxel)
 	{
 		if (voxel.IsEmpty()) voxel.Shape = 0;
 
-		Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
-		VoxelChunk chunk = Chunks[chunkPos.x, chunkPos.y, chunkPos.z];
 		if (Physics.CheckBox(worldPos, Vector3.one * 0.5f, Quaternion.identity, BlockPlacementMask.value))
 		{
+			// prevent placing inside player
 			return;
 		}
 		SetVoxel(SnapToGrid(worldPos), voxel);
 	}
+
 	// ** Set
 	public void SetVoxel(Vector3Int worldPos, Voxel newVoxel)
 	{
 		if (CheckWorldBounds(worldPos))
 		{
+			VoxelChunk chunk = GetContainingChunk(worldPos);
+			if (chunk != null)
+				chunk.SetVoxel(worldPos, newVoxel);
+			else
+				Debug.Log($"SetVoxel: chunk is null for worldPos {worldPos}");
 
-			BlockType blockType = Registry.GetBlockType(newVoxel);
-
-			Vector3Int chunkPos = FindContainingChunk(SnapToGrid(worldPos), ChunkSize);
-			VoxelChunk chunk = Chunks[chunkPos.x, chunkPos.y, chunkPos.z];
-
-			//Debug.Log($"World is placing block, id={data.BlockID}, isEntity={data.IsBlockEntity}");
-
-
-			Voxels[worldPos.x, worldPos.y, worldPos.z] = newVoxel;
-			chunk.SetVoxel(worldPos, newVoxel);
 		}
 	}
 
@@ -562,7 +568,7 @@ public partial class VoxelWorld : MonoBehaviour
 		{
 			DEBUGTraversalPosList.Add(stepPos);
 
-			Voxel hitVoxel = LookupVoxelWorld(stepPos);
+			Voxel hitVoxel = GetVoxel(stepPos);
 
 			// hit full block
 			if (!hitVoxel.IsEmpty())
@@ -595,12 +601,14 @@ public partial class VoxelWorld : MonoBehaviour
 			{
 				DEBUGTraversalColorList.Add(Color.white);
 
+				VoxelChunk chunk = GetContainingChunk(stepPos);
+
 				VoxelHitInfo hitData = new VoxelHitInfo(true);
 				hitData.voxel = hitVoxel;
 				hitData.hitNormal = hitNormal;
 				hitData.voxelPos = stepPos;
 				hitData.hitPos = pos + t * dir;
-				hitData.chunkPos = FindContainingChunk(stepPos, ChunkSize);
+				hitData.chunkPos = chunk != null ? chunk.ChunkPos : Vector3Int.zero;
 				hitData.localVoxelPos = WorldToLocal(stepPos, hitData.chunkPos, ChunkSize);
 
 				DEBUGWorldHitPoint = hitData.hitPos;
@@ -690,7 +698,7 @@ public partial class VoxelWorld : MonoBehaviour
 		Dictionary<Vector3Int, Voxel> structureVoxels = structure.GetStructureVoxels();
 		foreach (KeyValuePair<Vector3Int, Voxel> v in structureVoxels)
 		{
-			Voxels[v.Key.x, v.Key.y, v.Key.z] = v.Value;
+			//Voxels[v.Key.x, v.Key.y, v.Key.z] = v.Value;
 		}
 		Destroy(structure.gameObject);
 	}

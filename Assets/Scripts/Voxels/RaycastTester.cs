@@ -14,13 +14,13 @@ public class RaycastTester : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
-        
+
     }
 
     // Update is called once per frame
     void Update()
     {
-        
+
     }
 
     private void OnValidate()
@@ -32,7 +32,7 @@ public class RaycastTester : MonoBehaviour
 
     public void TestRaycast()
     {
-        if (!world.Initialized) world.Initialize();
+        if (!world.initialized) world.Initialize();
         world.VoxelTraversal(transform.position + offset, transform.forward, 30);
 
     }
